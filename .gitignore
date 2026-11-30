@@ -1,0 +1,24 @@
+# Build artifacts
+build/
+build_asan/
+cmake-build-*/
+*.o
+*.a
+*.so
+*.dylib
+*.dSYM/
+
+# Runtime logs and generated exports
+data/*.jsonl
+data/*.csv
+data/*.txt
+data/*.log
+!data/.gitkeep
+
+# IDE / OS metadata
+.DS_Store
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
