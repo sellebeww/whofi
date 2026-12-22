@@ -164,7 +164,7 @@ make sanitizers
 
 The test suite covers packet parsing, configuration, queue behavior, device and traffic statistics, anomaly rules, and the simulation-to-report workflow. When Python 3.9 or later is available, it also runs the interactive dashboard in a pseudo-terminal.
 
-CI runs these tests on Ubuntu and macOS with GCC and Clang, in Debug (with ASan and UBSan) and Release builds. It also runs `cppcheck`, which is informational and does not fail the build.
+CI runs these tests on Ubuntu and macOS with GCC and Clang, in Debug and Release builds. Debug builds use ASan and UBSan, except with GCC on macOS, which lacks the ASan library. It also runs `cppcheck`, which is informational and does not fail the build.
 
 ## License
 

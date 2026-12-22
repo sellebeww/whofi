@@ -25,7 +25,8 @@ jobs:
     env:
       # On macOS, plain "gcc" is Apple Clang, so use the runner's Homebrew GCC.
       CC: ${{ matrix.os == 'macos-15' && matrix.cc == 'gcc' && 'gcc-14' || matrix.cc }}
-      SANITIZE: ${{ matrix.build_type == 'Debug' && 'ON' || 'OFF' }}
+      # Homebrew GCC on Apple silicon ships without libasan; Clang covers sanitizers on macOS.
+      SANITIZE: ${{ matrix.build_type == 'Debug' && !(matrix.os == 'macos-15' && matrix.cc == 'gcc') && 'ON' || 'OFF' }}
     steps:
       - uses: actions/checkout@v7
 
