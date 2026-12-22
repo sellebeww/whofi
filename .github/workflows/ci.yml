@@ -1,0 +1,69 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.os }} / ${{ matrix.cc }} / ${{ matrix.build_type }} / libpcap ${{ matrix.libpcap }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+        cc: [gcc, clang]
+        build_type: [Debug, Release]
+        libpcap: ["ON"]
+        include:
+          - { os: ubuntu-24.04, cc: gcc, build_type: Release, libpcap: "OFF" }
+          - { os: macos-15, cc: clang, build_type: Release, libpcap: "OFF" }
+    env:
+      # On macOS, plain "gcc" is Apple Clang, so use the runner's Homebrew GCC.
+      CC: ${{ matrix.os == 'macos-15' && matrix.cc == 'gcc' && 'gcc-14' || matrix.cc }}
+      SANITIZE: ${{ matrix.build_type == 'Debug' && 'ON' || 'OFF' }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install libpcap headers
+        if: runner.os == 'Linux' && matrix.libpcap == 'ON'
+        run: sudo apt-get update && sudo apt-get install -y libpcap-dev
+
+      - name: Configure
+        run: >
+          cmake -S . -B build
+          -DCMAKE_BUILD_TYPE=${{ matrix.build_type }}
+          -DENABLE_ASAN="$SANITIZE"
+          -DENABLE_UBSAN="$SANITIZE"
+          -DWITH_LIBPCAP=${{ matrix.libpcap }}
+
+      - name: Build
+        run: cmake --build build --parallel 4
+
+      # CMake silently falls back to simulation-only when libpcap is missing.
+      - name: Check libpcap support
+        run: ./build/whofi --version | grep -F "${{ matrix.libpcap == 'ON' && '[COMPILED]' || '[NOT AVAILABLE]' }}"
+
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+
+  cppcheck:
+    name: cppcheck (non-blocking)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install cppcheck
+        run: sudo apt-get update && sudo apt-get install -y cppcheck
+
+      - name: Run cppcheck
+        continue-on-error: true
+        run: >
+          cppcheck --std=c11 --enable=warning,portability,performance
+          --suppress=missingIncludeSystem --error-exitcode=1
+          -DHAVE_LIBPCAP=1 -I include src
