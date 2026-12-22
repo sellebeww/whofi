@@ -1,6 +1,6 @@
 # Bug report: `whofi --report` segfaults on Linux
 
-Status: root cause confirmed, not fixed yet.
+Status: fixed. `src/storage/report.c` now defines `_XOPEN_SOURCE`, `src/ui/dashboard.c` defines `_DEFAULT_SOURCE`, and implicit function declarations are build errors. The regression tests are in `tests/unit/test_report.c`. The rest of this report describes the code before the fix.
 
 ## Summary
 
