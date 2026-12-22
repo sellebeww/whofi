@@ -99,6 +99,7 @@ set(WHOFI_TEST_SOURCES
     tests/unit/test_device_tracker.c
     tests/unit/test_statistics.c
     tests/unit/test_anomaly.c
+    tests/unit/test_report.c
 )
 
 add_executable(whofi_tests ${WHOFI_TEST_SOURCES})

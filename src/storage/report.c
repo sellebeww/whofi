@@ -2,7 +2,7 @@
 #define _DARWIN_C_SOURCE
 #else
 #define _DEFAULT_SOURCE
-#define _POSIX_C_SOURCE 200809L
+#define _XOPEN_SOURCE 700 /* glibc declares strptime() only with this */
 #endif
 #include "analyzer.h"
 #include "anomaly.h"
@@ -296,11 +296,26 @@ static PacketProtocol proto_from_str(const char *s) {
     return PROTO_UNKNOWN;
 }
 
+/* Reads one line. A line longer than the buffer is consumed and returned empty. */
+static bool read_record(FILE *fp, char *buf, size_t len) {
+    size_t n = 0;
+    int c;
+    while ((c = getc(fp)) != EOF && c != '\n') {
+        if (n < len) buf[n++] = (char)c;
+    }
+    buf[n < len ? n : 0] = '\0';
+    return c != EOF || n > 0;
+}
+
 int report_from_jsonl_file(const char *jsonl_path,
                            const char *out_path,
                            bool export_csv,
                            char *errbuf,
                            size_t errlen) {
+    if (!jsonl_path || jsonl_path[0] == '\0') {
+        if (errbuf && errlen) snprintf(errbuf, errlen, "Invalid arguments for session report");
+        return -1;
+    }
     FILE *fp = fopen(jsonl_path, "r");
     if (!fp) {
         if (errbuf && errlen) {
@@ -335,8 +350,7 @@ int report_from_jsonl_file(const char *jsonl_path,
     tmp.anomaly_engine = anomaly_engine_create(&tmp.config);
 
     int rc = -1;
-    char *line = NULL;
-    size_t line_capacity = 0;
+    char line[16384]; /* far above the longest record logger.c can write */
     if (!tmp.device_manager || !tmp.traffic_stats || !tmp.anomaly_engine) {
         if (errbuf && errlen) snprintf(errbuf, errlen, "Out of memory building report");
         goto cleanup;
@@ -345,7 +359,7 @@ int report_from_jsonl_file(const char *jsonl_path,
     bool found_records = false;
     time_t start = 0;
     time_t end = 0;
-    while (getline(&line, &line_capacity, fp) >= 0) {
+    while (read_record(fp, line, sizeof(line))) {
         char ev_type[64] = {0};
         if (!json_extract_str(line, "event_type", ev_type, sizeof(ev_type))) continue;
         bool packet = strcmp(ev_type, "PACKET_METADATA") == 0;
@@ -442,7 +456,6 @@ int report_from_jsonl_file(const char *jsonl_path,
     }
 
 cleanup:
-    free(line);
     fclose(fp);
     app_destroy(&tmp);
     return rc;

@@ -60,4 +60,23 @@ if(NOT before STREQUAL after OR NOT cli_stderr MATCHES "refers to the input JSON
     message(FATAL_ERROR "Export failed to protect the input log")
 endif()
 
+set(bad_log "${work}/bad.jsonl")
+foreach(contents "" "not json\n{\"timestamp\":\"2024-13-01T09:00:00Z\",\"event_type\":\"SESSION_START\"}\n{\"timestamp\":\"2024")
+    file(WRITE "${bad_log}" "${contents}")
+    foreach(mode --report --export-csv)
+        run_cli(1 ${mode} --config "${bad_log}" --output bad.out)
+        if(NOT cli_stderr MATCHES "Cannot read session records" OR EXISTS "${work}/bad.out")
+            message(FATAL_ERROR "Invalid log was not rejected cleanly\n${cli_stderr}")
+        endif()
+    endforeach()
+endforeach()
+
+string(REPEAT "{\"timestamp\":\"2024-03-01T09:00:01Z\",\"event_type\":\"PACKET_METADATA\",\"src_ip\":\"192.0.2.15\",\"bytes\":1}\n"
+       20000 large_contents)
+file(WRITE "${work}/large.jsonl" "${large_contents}")
+run_cli(0 --report --config "${work}/large.jsonl")
+if(NOT cli_stdout MATCHES "Packets Observed : 20000\n")
+    message(FATAL_ERROR "Large log was not fully reported\n${cli_stdout}")
+endif()
+
 file(REMOVE_RECURSE "${work}")
