@@ -62,7 +62,7 @@ target_include_directories(whofi_core PUBLIC
     ${WHOFI_PCAP_INCLUDE_DIRS}
 )
 target_compile_options(whofi_core PRIVATE
-    -Wall -Wextra -Wpedantic
+    -Wall -Wextra -Wpedantic -Werror=implicit-function-declaration
 )
 target_link_libraries(whofi_core PUBLIC
     Threads::Threads
