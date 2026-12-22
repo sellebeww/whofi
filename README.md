@@ -9,7 +9,7 @@ WHOFi is a C17 terminal tool for network monitoring and anomaly detection. It su
 - **Traffic analysis** with per-second bandwidth, protocol counts, observed hosts, and flow tracking.
 - **Anomaly detection** for bandwidth spikes, connection bursts, unusual destinations, and watched ports.
 - **Local simulation (verified)** with six repeatable scenarios. Synthetic packet metadata exercises the same analysis pipeline as live capture.
-- **Live monitoring (partly verified)** through optional libpcap on a selected interface. Checked on Linux loopback only. Capture on macOS and on physical interfaces (Ethernet, Wi-Fi) is **not yet verified**. See [Live mode verification status](#live-mode-verification-status).
+- **Live monitoring (verified, except wired Ethernet hardware)** through optional libpcap on a selected interface. Checked on macOS loopback and Wi-Fi, and on Linux loopback and container Ethernet. A physical Ethernet port is **not yet verified**. See [Live mode verification status](#live-mode-verification-status).
 - **Session reporting** through an interactive dashboard, text summaries, CSV exports, and JSONL logs.
 
 ## Dashboard
@@ -78,16 +78,18 @@ Live capture requires libpcap and operating-system capture permissions. WHOFi op
 
 ### Live mode verification status
 
-Last checked on 2026-12-22. The automated tests and CI do not capture live traffic, so these results come from manual runs.
+Last checked on 2026-12-22. These results come from manual runs. CI also captures `ping` traffic on the loopback interface of its Linux and macOS runners.
 
 | Environment | Status | Result |
 | --- | --- | --- |
 | Linux loopback (`lo`), Debian 12 arm64 container, libpcap 1.10.3 | Verified | With `ping` and `curl` traffic, WHOFi and a simultaneous `tcpdump` counted the same packets in two runs: 46 (10 ICMP, 36 TCP) and 48 (10 ICMP, 38 TCP). |
 | Linux without capture privileges | Verified | Exits with status 1 and a `Permission denied` message. |
 | macOS loopback (`lo0`), without root | Permission check only | libpcap is compiled in, but capture is refused because `/dev/bpf*` is accessible only to root. Exits with status 1. |
-| macOS capture with root | Not yet verified | |
-| Physical interfaces (Ethernet, Wi-Fi) | Not yet verified | |
-| Interactive dashboard during live capture, Linux loopback | Verified | Five pings showed as 10 ICMP packets in the Overview view. The other runs used `--no-tui`. |
+| macOS 14.8.9 loopback (`lo0`) with root, libpcap 1.10.1 | Verified | WHOFi counted 152 packets (10 ICMP, 142 TCP). `tcpdump` recorded the same numbers in the same 15 seconds. |
+| macOS 14.8.9 Wi-Fi (`en0`) with root, libpcap 1.10.1 | Verified | WHOFi counted 290 packets (259 TCP including HTTPS, 21 UDP, 10 ICMP). `tcpdump` recorded the same numbers in the same 15 seconds. |
+| Linux container Ethernet (`eth0`, a virtual interface) | Verified | WHOFi and `tcpdump` both counted 70 packets (50 HTTPS, 10 ICMP, 8 DNS, 2 ARP). |
+| Physical Ethernet port | Not yet verified | No cable was connected on the test machine. |
+| Interactive dashboard during live capture, Linux and macOS loopback | Verified | Five pings showed as 10 ICMP packets in the Overview view. The other runs used `--no-tui`. |
 
 Capture privileges are required on both systems: root or `CAP_NET_RAW` on Linux, and access to `/dev/bpf*` (for example through `sudo`) on macOS.
 
