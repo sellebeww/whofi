@@ -122,4 +122,8 @@ if(Python3_FOUND)
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/dashboard_pty.py"
                 "$<TARGET_FILE:whofi>"
     )
+    add_test(NAME whofi_dashboard_pty_ascii
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/dashboard_pty.py"
+                "$<TARGET_FILE:whofi>" --ascii
+    )
 endif()

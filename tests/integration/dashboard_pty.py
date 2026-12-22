@@ -11,12 +11,14 @@ FRAME = b"\x1b[2J\x1b[H"
 VIEWS = [("Protocol Breakdown", b"2"), ("OBSERVED HOSTS", b"3"), ("TRAFFIC ANALYSIS", b"4"),
          ("ANOMALY ALERTS", b"5"), ("REPORTS & EXPORTS", b"6"), ("ACTIVE CONFIGURATION", b"q")]
 
+options = sys.argv[2:]
+
 with tempfile.TemporaryDirectory() as out:
     pid, fd = pty.fork()
     if pid == 0:
         os.environ["TERM"] = "xterm-256color"
         os.execv(sys.argv[1], [sys.argv[1], "--simulate", "mixed", "--seed", "42",
-                               "--duration", "30", "--output", out])
+                               "--duration", "30", "--output", out, *options])
 
     raw = b""
     pending = list(VIEWS)
@@ -43,8 +45,12 @@ assert not re.search(rb"(?<!\r)\n", raw), "line feed without carriage return: ro
 assert raw.rfind(b"\x1b[?7h") > raw.rfind(b"\x1b[?7l") >= 0, "line wrapping was not restored"
 
 # Every row that opens a box side must also close it at the last column.
-for frame in raw.split(FRAME)[1:-1]:
+frames = raw.split(FRAME)[1:-1]
+side = "|" if options else "║"
+if options:
+    assert all(frame.isascii() for frame in frames), "--ascii drew non-ASCII characters"
+for frame in frames:
     for row in frame.decode().split("\r\n"):
         text = re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", row)
-        if text.startswith("║"):
-            assert re.search(r"\x1b\[80G║$", row), f"row has no right border: {text!r}"
+        if text.startswith(side):
+            assert row.endswith("\x1b[80G" + side), f"row has no right border: {text!r}"
