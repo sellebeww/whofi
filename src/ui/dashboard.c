@@ -158,6 +158,11 @@ static __attribute__((unused)) void draw_box_mid_separator(const BoxChars *b, in
     putchar('\n');
 }
 
+/* Close a row at the last column, whatever the display width of its contents. */
+static void end_row(int width) {
+    printf("\033[K" C_RESET C_BOLD C_CYAN "\033[%dG║\n", width);
+}
+
 /* Print a bar graph, returns how many columns the bar fills */
 static int draw_bar(double value, double max_value, int bar_width, const char *color,
                     bool utf8, bool show_value, double scale_bps) {
@@ -238,8 +243,8 @@ void ui_render_header(const AppContext *app, const SimulatorContext *sim,
 
     printf("║ " C_BOLD C_BRIGHT_CYAN "WHOFi" C_WHITE " v" WHOFI_VERSION
            " — Who's Really on Your Network?  "
-           C_GRAY "%-36s" C_CYAN " %s  " C_GREEN "%-16s" BG_HEADER " ║\n",
-           mode_str, uptime, bpsstr);
+           C_GRAY "%-36s" C_CYAN " %s  " C_GREEN "%-16s" BG_HEADER "\033[K" C_BRIGHT_CYAN "\033[%dG║\n",
+           mode_str, uptime, bpsstr, W);
 
     fputs(C_BRIGHT_CYAN, stdout);
     printf("╚");
@@ -343,8 +348,8 @@ void ui_render_overview(const AppContext *app, const TerminalCaps *caps) {
            total_str);
     printf(C_WHITE "  🌊 Cur Rate " C_BRIGHT_CYAN "%8s" C_RESET C_BOLD C_CYAN "  ║",
            cur_str);
-    printf(C_WHITE "  🚀 Peak     " C_BRIGHT_CYAN "%8s" C_RESET C_BOLD C_CYAN "  ║\n",
-           peak_str);
+    printf(C_WHITE "  🚀 Peak     " C_BRIGHT_CYAN "%8s", peak_str);
+    end_row(W);
 
     fputs(C_BOLD C_CYAN, stdout);
     printf("╠");
@@ -358,8 +363,9 @@ void ui_render_overview(const AppContext *app, const TerminalCaps *caps) {
            (unsigned long long)flows_total);
     printf(C_WHITE "  ⚡ Dropped  " C_YELLOW "%8llu" C_RESET C_BOLD C_CYAN "  ║",
            (unsigned long long)dropped);
-    printf(C_WHITE "  💔 Malformed" C_RED "%8llu" C_RESET C_BOLD C_CYAN "  ║\n",
+    printf(C_WHITE "  💔 Malformed" C_RED "%8llu",
            (unsigned long long)malformed);
+    end_row(W);
 
     fputs(C_BOLD C_CYAN, stdout);
     printf("╠");
@@ -378,8 +384,9 @@ void ui_render_overview(const AppContext *app, const TerminalCaps *caps) {
         char scale_str[24];
         format_rate_human(max_bps, scale_str, sizeof(scale_str));
 
-        printf("║ " C_BOLD C_WHITE "Bandwidth History" C_RESET " (last %zu sec, peak=%s, avg pkt=%.0f B)\n",
+        printf("║ " C_BOLD C_WHITE "Bandwidth History" C_RESET " (last %zu sec, peak=%s, avg pkt=%.0f B)",
                hist_n, scale_str, avg_pkt);
+        end_row(W);
         printf("║ ");
 
         /* Render as sparkline using 8-height blocks */
@@ -395,13 +402,10 @@ void ui_render_overview(const AppContext *app, const TerminalCaps *caps) {
             else fputs(C_GREEN, stdout);
             fputs(utf8 ? spark_blocks[lvl] : (lvl > 0 ? "|" : "."), stdout);
         }
-        for (size_t i = hist_n; (int)(i - (hist_n > (size_t)spark_w ? hist_n - (size_t)spark_w : 0)) < spark_w - (int)(hist_n > (size_t)spark_w ? (size_t)spark_w : hist_n); i++) {
-            putchar(' ');
-        }
-        fputs(C_RESET C_BOLD C_CYAN " ║\n", stdout);
+        end_row(W);
     } else {
-        printf("║ " C_DIM C_GRAY "(No bandwidth history yet — waiting for traffic data)%*s" C_RESET C_BOLD C_CYAN " ║\n",
-               W - 55, " ");
+        printf("║ " C_DIM C_GRAY "(No bandwidth history yet — waiting for traffic data)");
+        end_row(W);
     }
 
     fputs(C_BOLD C_CYAN, stdout);
@@ -410,7 +414,8 @@ void ui_render_overview(const AppContext *app, const TerminalCaps *caps) {
     printf("╣\n");
 
     /* ── Protocol breakdown bars ── */
-    printf("║ " C_BOLD C_WHITE "Protocol Breakdown" C_RESET "\n");
+    printf("║ " C_BOLD C_WHITE "Protocol Breakdown");
+    end_row(W);
     int bar_w = W / 2 - 18;
     if (bar_w < 10) bar_w = 10;
     uint64_t max_proto_pkts = 1;
@@ -427,18 +432,16 @@ void ui_render_overview(const AppContext *app, const TerminalCaps *caps) {
         draw_bar(ratio, 1.0, bar_w, C_BLUE, utf8, false, 0.0);
         printf(" " C_WHITE "%6llu", (unsigned long long)proto_pkts[p]);
         if (rendered % 2 == 1) {
-            fputs(C_RESET C_BOLD C_CYAN " ║\n", stdout);
+            end_row(W);
         } else {
             fputs(C_RESET "   ", stdout);
         }
         rendered++;
     }
-    if (rendered % 2 == 1) {
-        int pad = W / 2 - 2;
-        printf("%*s" C_RESET C_BOLD C_CYAN " ║\n", pad, " ");
-    }
+    if (rendered % 2 == 1) end_row(W);
     if (rendered == 0) {
-        printf("║   " C_DIM C_GRAY "(No protocol data yet)%*s" C_RESET C_BOLD C_CYAN " ║\n", W - 27, " ");
+        printf("║   " C_DIM C_GRAY "(No protocol data yet)");
+        end_row(W);
     }
 
     /* ── Alert counts strip ── */
@@ -452,7 +455,7 @@ void ui_render_overview(const AppContext *app, const TerminalCaps *caps) {
     printf(C_YELLOW "MED=%llu  ", (unsigned long long)sev_counts[ALERT_MEDIUM]);
     printf(C_ORANGE "HIGH=%llu  ", (unsigned long long)sev_counts[ALERT_HIGH]);
     printf(C_RED "CRIT=%llu" C_RESET C_BOLD C_CYAN, (unsigned long long)sev_counts[ALERT_CRITICAL]);
-    printf("%*s║\n", W - 85, " ");
+    end_row(W);
 
     printf("╚");
     for (int i = 0; i < W - 2; i++) fputs("═", stdout);
@@ -489,7 +492,7 @@ void ui_render_devices(const AppContext *app, const TerminalCaps *caps) {
     printf("║ " C_WHITE C_BOLD "OBSERVED HOSTS / IP ADDRESSES" C_GRAY
            "  (Defensive monitor — IPs only, no payloads, no credentials)"
            C_RESET C_BOLD C_CYAN);
-    printf("%*s║\n", W - 68, " ");
+    end_row(W);
 
     printf("╠");
     for (int i = 0; i < W - 2; i++) fputs("═", stdout);
@@ -499,17 +502,18 @@ void ui_render_devices(const AppContext *app, const TerminalCaps *caps) {
     int bar_col = W - 90;
     if (bar_col < 10) bar_col = 10;
     printf("║ " C_BOLD C_GRAY
-           "%-18s %-17s %-6s %-8s %-9s %-9s %-8s %-6s   %-*s"
-           C_RESET C_BOLD C_CYAN " ║\n",
+           "%-18s %-17s %-6s %-8s %-9s %-9s %-8s %-6s   %s",
            "IP ADDRESS", "MAC / (-)", "STATUS", "PACKETS", "BYTES", "CONNS", "PROTO", "IP-V",
-           bar_col, "TRAFFIC SHARE");
+           "TRAFFIC SHARE");
+    end_row(W);
 
     printf("╠");
     for (int i = 0; i < W - 2; i++) fputs("═", stdout);
     printf("╣\n");
 
     if (dev_n == 0) {
-        printf("║ " C_DIM C_GRAY "(No hosts observed yet)%*s" C_RESET C_BOLD C_CYAN " ║\n", W - 26, " ");
+        printf("║ " C_DIM C_GRAY "(No hosts observed yet)");
+        end_row(W);
     }
 
     for (size_t i = 0; i < dev_n; i++) {
@@ -533,7 +537,7 @@ void ui_render_devices(const AppContext *app, const TerminalCaps *caps) {
         draw_bar((double)d->total_bytes, (double)max_bytes, bar_col,
                  (d->status == DEVICE_ACTIVE) ? C_GREEN : C_GRAY, utf8, false, 0.0);
 
-        fputs(C_BOLD C_CYAN " ║\n" C_RESET, stdout);
+        end_row(W);
     }
 
     fputs(C_BOLD C_CYAN, stdout);
@@ -584,7 +588,7 @@ void ui_render_traffic(const AppContext *app, const TerminalCaps *caps) {
     printf("╔");
     for (int i = 0; i < W - 2; i++) fputs("═", stdout);
     printf("╗\n║ " C_WHITE C_BOLD "TRAFFIC ANALYSIS" C_RESET C_BOLD C_CYAN);
-    printf("%*s║\n", W - 20, " ");
+    end_row(W);
     printf("╠");
     for (int i = 0; i < W - 2; i++) fputs("═", stdout);
     printf("╣\n");
@@ -601,22 +605,26 @@ void ui_render_traffic(const AppContext *app, const TerminalCaps *caps) {
     if (bar_w < 12) bar_w = 12;
     printf("║ " C_GREEN "▼ INBOUND " C_RESET);
     draw_bar(cur_in_bps, fmax(cur_bps, 1.0), bar_w, C_GREEN, utf8, true, cur_in_bps);
-    printf("   " C_WHITE "Total: %s\n" C_RESET, in_s);
+    printf("   " C_WHITE "Total: %s", in_s);
+    end_row(W);
 
     printf("║ " C_BLUE  "▲ OUTBOUND" C_RESET " ");
     draw_bar(cur_out_bps, fmax(cur_bps, 1.0), bar_w, C_BLUE, utf8, true, cur_out_bps);
-    printf("   " C_WHITE "Total: %s\n" C_RESET, out_s);
+    printf("   " C_WHITE "Total: %s", out_s);
+    end_row(W);
 
     printf("║ " C_GRAY  "⟺ OBSERVED" C_RESET " ");
     draw_bar(cur_bps, fmax(peak_bps, 1.0), bar_w, C_CYAN, utf8, true, cur_bps);
-    printf("   " C_YELLOW "Peak: %s  " C_CYAN "%s\n" C_RESET, peak_s, pps_s);
+    printf("   " C_YELLOW "Peak: %s  " C_CYAN "%s", peak_s, pps_s);
+    end_row(W);
 
     fputs(C_BOLD C_CYAN "╠", stdout);
     for (int i = 0; i < W - 2; i++) fputs("═", stdout);
-    printf("╣\n║ " C_WHITE C_BOLD "Live Bandwidth Graph (1-sec buckets)" C_RESET "\n");
+    printf("╣\n║ " C_WHITE C_BOLD "Live Bandwidth Graph (1-sec buckets)");
+    end_row(W);
 
     if (hist_n > 0) {
-        int gw = W - 6;
+        int gw = W - 16;
         if (gw > (int)hist_n) gw = (int)hist_n;
         double max_bps = 1024.0;
         for (size_t i = 0; i < hist_n; i++) if (hist[i].bytes_per_sec > max_bps) max_bps = hist[i].bytes_per_sec;
@@ -629,7 +637,7 @@ void ui_render_traffic(const AppContext *app, const TerminalCaps *caps) {
             double thresh = (double)row * row_bps;
             char label[12];
             format_rate_human(thresh, label, sizeof(label));
-            printf("║ " C_GRAY "%8s " C_RESET, label);
+            printf("║ " C_GRAY "%11s " C_RESET, label);
             for (size_t i = start; i < hist_n; i++) {
                 double v = hist[i].bytes_per_sec;
                 double ratio = v / max_bps;
@@ -645,11 +653,11 @@ void ui_render_traffic(const AppContext *app, const TerminalCaps *caps) {
                 }
                 fputs(C_RESET, stdout);
             }
-            fputs(C_BOLD C_CYAN " ║\n", stdout);
+            end_row(W);
         }
-        printf("║ " C_GRAY "         ");
+        printf("║ " C_GRAY "            ");
         for (size_t i = start; i < hist_n; i++) putchar('-');
-        fputs(C_RESET C_BOLD C_CYAN " ║\n", stdout);
+        end_row(W);
     }
 
     printf("╠");
@@ -660,7 +668,7 @@ void ui_render_traffic(const AppContext *app, const TerminalCaps *caps) {
            (unsigned long long)flows_active,
            (unsigned long long)flows_total,
            unk_s);
-    printf("%*s║\n", W - 68, " ");
+    end_row(W);
     printf("╚");
     for (int i = 0; i < W - 2; i++) fputs("═", stdout);
     printf("╝\n" C_RESET);
@@ -701,22 +709,23 @@ void ui_render_alerts(const AppContext *app, const TerminalCaps *caps) {
            (unsigned long long)sev_counts[3],
            (unsigned long long)sev_counts[4],
            (unsigned long long)suppressed);
-    printf("%*s║\n", W - 95, " ");
+    end_row(W);
 
     printf("╠");
     for (int i = 0; i < W - 2; i++) fputs("═", stdout);
     printf("╣\n");
 
     printf("║ " C_BOLD C_GRAY
-           "%-4s %-8s %-24s %-18s %-16s %s" C_RESET C_BOLD C_CYAN " ║\n",
+           "%-4s %-8s %-24s %-18s %-16s %s",
            "#ID", "SEV", "CATEGORY", "SRC IP", "DST IP", "DESCRIPTION (truncated)");
+    end_row(W);
     printf("╠");
     for (int i = 0; i < W - 2; i++) fputs("═", stdout);
     printf("╣\n");
 
     if (alert_n == 0) {
         printf("║ " C_GREEN "✔ No anomalies detected during this session. Keep watching!" C_RESET C_BOLD C_CYAN);
-        printf("%*s║\n", W - 59, " ");
+        end_row(W);
     }
 
     int desc_w = W - 78;
@@ -751,8 +760,8 @@ void ui_render_alerts(const AppContext *app, const TerminalCaps *caps) {
         printf(C_BOLD "%-24s" C_RESET "%s ", a->category, sev_bg);
         printf("%-18s ", a->source_ip[0] ? a->source_ip : "-");
         printf("%-16s ", a->destination_ip[0] ? a->destination_ip : "-");
-        printf("%s%-*s" C_RESET C_BOLD C_CYAN " ║\n",
-               sev_col, desc_w, desc_trunc);
+        printf("%s%s", sev_col, desc_trunc);
+        end_row(W);
     }
 
     printf("╚");
@@ -768,21 +777,30 @@ void ui_render_reports(const AppContext *app, const TerminalCaps *caps) {
     printf("╔");
     for (int i = 0; i < W - 2; i++) fputs("═", stdout);
     printf("╗\n║ " C_WHITE C_BOLD "REPORTS & EXPORTS" C_RESET C_BOLD C_CYAN);
-    printf("%*s║\n", W - 21, " ");
+    end_row(W);
     printf("╠");
     for (int i = 0; i < W - 2; i++) fputs("═", stdout);
     printf("╣\n");
 
-    printf("║  " C_YELLOW "JSONL Log " C_RESET ": %s\n",
+    printf("║  " C_YELLOW "JSONL Log " C_RESET ": %s",
            app->jsonl_path[0] ? app->jsonl_path : (app->config.enable_jsonl_log ? "(unavailable)" : "(disabled)"));
-    printf("║  " C_YELLOW "CSV Export" C_RESET ": %s\n",
+    end_row(W);
+    printf("║  " C_YELLOW "CSV Export" C_RESET ": %s",
            app->csv_path[0] ? app->csv_path : "(not generated yet — press E)");
-    printf("║  " C_YELLOW "Report    " C_RESET ": %s\n",
+    end_row(W);
+    printf("║  " C_YELLOW "Report    " C_RESET ": %s",
            app->report_path[0] ? app->report_path : "(not generated yet — press R)");
-    printf("║\n║  " C_GRAY "During a session, press:" C_RESET "\n");
-    printf("║   " C_CYAN "[E]" C_RESET " — Export current session data to CSV\n");
-    printf("║   " C_CYAN "[R]" C_RESET " — Write full session summary report\n");
-    printf("║   " C_CYAN "[Q]" C_RESET " — Quit and finalize session\n");
+    end_row(W);
+    printf("║");
+    end_row(W);
+    printf("║  " C_GRAY "During a session, press:");
+    end_row(W);
+    printf("║   " C_CYAN "[E]" C_RESET " — Export current session data to CSV");
+    end_row(W);
+    printf("║   " C_CYAN "[R]" C_RESET " — Write full session summary report");
+    end_row(W);
+    printf("║   " C_CYAN "[Q]" C_RESET " — Quit and finalize session");
+    end_row(W);
 
     printf("╚");
     for (int i = 0; i < W - 2; i++) fputs("═", stdout);
@@ -797,36 +815,46 @@ void ui_render_settings(const AppContext *app, const TerminalCaps *caps) {
     printf("╔");
     for (int i = 0; i < W - 2; i++) fputs("═", stdout);
     printf("╗\n║ " C_WHITE C_BOLD "ACTIVE CONFIGURATION" C_RESET C_BOLD C_CYAN);
-    printf("%*s║\n", W - 24, " ");
+    end_row(W);
     printf("╠");
     for (int i = 0; i < W - 2; i++) fputs("═", stdout);
     printf("╣\n");
 
     const AppConfig *cfg = &app->config;
-    printf("║  " C_CYAN "Ring Buffer:         " C_WHITE "%zu events\n" C_RESET, cfg->ring_buffer_capacity);
-    printf("║  " C_CYAN "Rolling Window:      " C_WHITE "%d seconds\n" C_RESET, cfg->rolling_window_seconds);
-    printf("║  " C_CYAN "Flow Timeout:        " C_WHITE "%d seconds\n" C_RESET, cfg->flow_timeout_seconds);
-    printf("║  " C_CYAN "Alert Cooldown:      " C_WHITE "%d seconds\n" C_RESET, cfg->alert_cooldown_seconds);
-    printf("║  " C_CYAN "BW Detector:         " C_WHITE "%s  z=%.1f  mult=%.1fx  floor=%.0f B/s\n" C_RESET,
+    printf("║  " C_CYAN "Ring Buffer:         " C_WHITE "%zu events", cfg->ring_buffer_capacity);
+    end_row(W);
+    printf("║  " C_CYAN "Rolling Window:      " C_WHITE "%d seconds", cfg->rolling_window_seconds);
+    end_row(W);
+    printf("║  " C_CYAN "Flow Timeout:        " C_WHITE "%d seconds", cfg->flow_timeout_seconds);
+    end_row(W);
+    printf("║  " C_CYAN "Alert Cooldown:      " C_WHITE "%d seconds", cfg->alert_cooldown_seconds);
+    end_row(W);
+    printf("║  " C_CYAN "BW Detector:         " C_WHITE "%s  z=%.1f  mult=%.1fx  floor=%.0f B/s",
            cfg->enable_bandwidth_detector ? C_GREEN "ON" : C_RED "OFF",
            cfg->bandwidth_z_threshold, cfg->bandwidth_multiplier, cfg->bandwidth_min_bps_floor);
-    printf("║  " C_CYAN "Conn Detector:       " C_WHITE "%s  max=%.0f/s  min=%d flows\n" C_RESET,
+    end_row(W);
+    printf("║  " C_CYAN "Conn Detector:       " C_WHITE "%s  max=%.0f/s  min=%d flows",
            cfg->enable_connection_detector ? C_GREEN "ON" : C_RED "OFF",
            cfg->connection_burst_max_flows_per_sec, cfg->connection_burst_min_flows);
-    printf("║  " C_CYAN "Endpoint Detector:   " C_WHITE "%s  uniq_thresh=%d  risk_thresh=%.1f\n" C_RESET,
+    end_row(W);
+    printf("║  " C_CYAN "Endpoint Detector:   " C_WHITE "%s  uniq_thresh=%d  risk_thresh=%.1f",
            cfg->enable_endpoint_detector ? C_GREEN "ON" : C_RED "OFF",
            cfg->unusual_dest_unique_threshold, cfg->unusual_dest_risk_threshold);
-    printf("║  " C_CYAN "Port Detector:       " C_WHITE "%s  pkt_thresh=%d\n" C_RESET,
+    end_row(W);
+    printf("║  " C_CYAN "Port Detector:       " C_WHITE "%s  pkt_thresh=%d",
            cfg->enable_protocol_detector ? C_GREEN "ON" : C_RED "OFF",
            cfg->unusual_port_packet_threshold);
+    end_row(W);
     printf("║  " C_CYAN "Watched Ports:       " C_WHITE);
     for (size_t i = 0; i < cfg->watched_ports_count; i++) {
-        printf("%u%s", cfg->watched_ports[i], (i + 1 < cfg->watched_ports_count) ? ", " : "\n");
+        printf("%u%s", cfg->watched_ports[i], (i + 1 < cfg->watched_ports_count) ? ", " : "");
     }
-    printf(C_RESET);
-    printf("║  " C_CYAN "Output Dir:          " C_WHITE "%s\n" C_RESET, cfg->output_dir);
-    printf("║  " C_CYAN "JSONL Logging:       " C_WHITE "%s\n" C_RESET,
+    end_row(W);
+    printf("║  " C_CYAN "Output Dir:          " C_WHITE "%s", cfg->output_dir);
+    end_row(W);
+    printf("║  " C_CYAN "JSONL Logging:       " C_WHITE "%s",
            cfg->enable_jsonl_log ? C_GREEN "ENABLED" : C_RED "DISABLED");
+    end_row(W);
 
     printf("╚");
     for (int i = 0; i < W - 2; i++) fputs("═", stdout);
@@ -887,7 +915,7 @@ static void restore_terminal(void) {
         } while (rc != 0 && errno == EINTR);
         g_raw_mode = rc != 0;
         tc_show_cursor();
-        fputs(C_RESET, stdout);
+        fputs("\033[?7h" C_RESET, stdout);
         fflush(stdout);
     }
 }
@@ -898,6 +926,7 @@ static bool enter_raw_mode(void) {
 
     struct termios raw = g_orig_term;
     cfmakeraw(&raw);
+    raw.c_oflag |= OPOST; /* the views end lines with "\n" and need CR added */
     raw.c_cc[VMIN] = 0;
     raw.c_cc[VTIME] = 0;
     if (atexit(restore_terminal) != 0 || tcsetattr(STDIN_FILENO, TCSANOW, &raw) != 0) {
@@ -905,6 +934,7 @@ static bool enter_raw_mode(void) {
     }
     g_raw_mode = true;
     tc_hide_cursor();
+    fputs("\033[?7l", stdout); /* clip long rows instead of wrapping them */
     return true;
 }
 

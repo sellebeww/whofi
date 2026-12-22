@@ -114,3 +114,12 @@ add_test(NAME whofi_cli_session_round_trip
     COMMAND "${CMAKE_COMMAND}" "-DWHOFI=$<TARGET_FILE:whofi>"
             -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/session.cmake"
 )
+
+# The dashboard needs a real terminal, so this test drives it through a pseudo-terminal.
+find_package(Python3 3.9 COMPONENTS Interpreter)
+if(Python3_FOUND)
+    add_test(NAME whofi_dashboard_pty
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/integration/dashboard_pty.py"
+                "$<TARGET_FILE:whofi>"
+    )
+endif()
