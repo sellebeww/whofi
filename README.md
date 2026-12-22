@@ -8,8 +8,8 @@ WHOFi is a C17 terminal tool for network monitoring and anomaly detection. It su
 
 - **Traffic analysis** with per-second bandwidth, protocol counts, observed hosts, and flow tracking.
 - **Anomaly detection** for bandwidth spikes, connection bursts, unusual destinations, and watched ports.
-- **Local simulation** with six repeatable scenarios. Synthetic packet metadata exercises the same analysis pipeline as live capture.
-- **Live monitoring** through optional libpcap on a selected interface.
+- **Local simulation (verified)** with six repeatable scenarios. Synthetic packet metadata exercises the same analysis pipeline as live capture.
+- **Live monitoring (partly verified)** through optional libpcap on a selected interface. Checked on Linux loopback only. Capture on macOS and on physical interfaces (Ethernet, Wi-Fi) is **not yet verified**. See [Live mode verification status](#live-mode-verification-status).
 - **Session reporting** through an interactive dashboard, text summaries, CSV exports, and JSONL logs.
 
 ## Quick start
@@ -67,6 +67,61 @@ For authorized live monitoring, list interfaces and choose one by name. Substitu
 ```
 
 Live capture requires libpcap and operating-system capture permissions. WHOFi opens the selected interface in non-promiscuous mode and stores packet metadata and alerts. What it observes depends on which traffic reaches that interface.
+
+### Live mode verification status
+
+Last checked on 2026-12-22. The automated tests and CI do not capture live traffic, so these results come from manual runs.
+
+| Environment | Status | Result |
+| --- | --- | --- |
+| Linux loopback (`lo`), Debian 12 arm64 container, libpcap 1.10.3 | Verified | With `ping` and `curl` traffic, WHOFi and a simultaneous `tcpdump` counted the same packets in two runs: 46 (10 ICMP, 36 TCP) and 48 (10 ICMP, 38 TCP). |
+| Linux without capture privileges | Verified | Exits with status 1 and a `Permission denied` message. |
+| macOS loopback (`lo0`), without root | Permission check only | libpcap is compiled in, but capture is refused because `/dev/bpf*` is accessible only to root. Exits with status 1. |
+| macOS capture with root | Not yet verified | |
+| Physical interfaces (Ethernet, Wi-Fi) | Not yet verified | |
+| Interactive dashboard during live capture | Not yet verified | The runs above used `--no-tui`. |
+
+Capture privileges are required on both systems: root or `CAP_NET_RAW` on Linux, and access to `/dev/bpf*` (for example through `sudo`) on macOS.
+
+### Test live mode manually
+
+This test stays on the loopback interface and needs `python3`, `ping`, and `curl`. Build with libpcap first and check that `./build/whofi --version` shows `[COMPILED]`.
+
+1. In terminal A, start a local web server from an empty directory, because it serves the files in the current directory to other local programs:
+
+   ```sh
+   cd "$(mktemp -d)"
+   python3 -m http.server 8000 --bind 127.0.0.1
+   ```
+
+2. In terminal B, start a 20-second capture from the repository root. Use `lo0` on macOS or `lo` on Linux:
+
+   ```sh
+   sudo ./build/whofi --monitor --interface lo0 --duration 20 --no-tui --output /tmp/whofi-live
+   ```
+
+3. In terminal C, generate traffic while the capture is running:
+
+   ```sh
+   ping -c 5 127.0.0.1
+   curl -s -o /dev/null http://127.0.0.1:8000/
+   ```
+
+4. When the capture ends, check the summary in terminal B:
+   - `Data Source` is `LIVE CAPTURE (observed metadata)`.
+   - `TOP PROTOCOLS` lists both `ICMP` and `TCP`. On an otherwise idle Linux loopback, five pings give 10 ICMP packets (requests and replies).
+   - `TOP OBSERVED HOSTS` includes `127.0.0.1`.
+   - `Capture stats` shows more than 0 packets received.
+
+Stop the web server with Ctrl+C when you are done. Other local programs also use loopback, so totals can be higher. Packets longer than 128 bytes count as truncated because WHOFi captures at most 128 bytes of each packet. The session files in `/tmp/whofi-live` belong to root because of `sudo`.
+
+To compare counts, run `sudo tcpdump -i lo0 -p -n 'ip or ip6 or arp'` during the same capture, then stop it with Ctrl+C.
+
+On Linux, you can avoid running WHOFi as root by granting the capability to the binary. Repeat this after each rebuild:
+
+```sh
+sudo setcap cap_net_raw=ep ./build/whofi
+```
 
 ## Reports and exports
 
