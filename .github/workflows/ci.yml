@@ -51,6 +51,20 @@ jobs:
       - name: Test
         run: ctest --test-dir build --output-on-failure
 
+      # Five pings on loopback are at least 10 ICMP packets (requests and replies).
+      - name: Live capture on loopback
+        if: matrix.libpcap == 'ON'
+        run: |
+          iface=${{ runner.os == 'macOS' && 'lo0' || 'lo' }}
+          sudo ./build/whofi --monitor --interface "$iface" --duration 10 --no-tui \
+            --output "$RUNNER_TEMP/live" > "$RUNNER_TEMP/live.log" 2>&1 &
+          capture=$!
+          sleep 3
+          ping -c 5 127.0.0.1
+          wait "$capture" || { cat "$RUNNER_TEMP/live.log"; exit 1; }
+          cat "$RUNNER_TEMP/live.log"
+          grep -E 'ICMP +: +[1-9][0-9]+ packets' "$RUNNER_TEMP/live.log"
+
   cppcheck:
     name: cppcheck (non-blocking)
     runs-on: ubuntu-24.04
